@@ -38,8 +38,7 @@ struct UnescapeBindData : public FunctionData {
 };
 
 unique_ptr<FunctionData>
-UnescapeBind(ClientContext &context, ScalarFunction &bound_function,
-             vector<unique_ptr<Expression>> &arguments) {
+UnescapeBind(BindScalarFunctionInput &) {
   return make_uniq<UnescapeBindData>();
 }
 
@@ -77,7 +76,7 @@ struct MatchWriter {
 
 struct Matcher {
   template <class OP>
-  static void Decode(string_t &input, UnescapeBindData &info,
+  static void Decode(string_t &input, const UnescapeBindData &info,
                      typename OP::RESULT_TYPE &result) {
     auto input_data = input.GetData();
     auto input_size = input.GetSize();
@@ -166,7 +165,7 @@ struct Matcher {
   static void DecodeMatch(MatchType type, const char *input_data, idx_t start,
                           idx_t end, uint32_t num,
                           typename OP::RESULT_TYPE &result,
-                          UnescapeBindData &info, bool semicolon = false) {
+                          const UnescapeBindData &info, bool semicolon = false) {
     if (type == MatchType::Unknown) {
       Append<OP>(input_data, start, end, result);
     } else if (type == MatchType::CharRef) {
@@ -179,7 +178,7 @@ struct Matcher {
   // decode unicode matches (decimal or hexadecimal)
   template <class OP>
   static void AppendUnicodeMatch(uint32_t num, typename OP::RESULT_TYPE &result,
-                                 UnescapeBindData &bind_data) {
+                                 const UnescapeBindData &bind_data) {
     // line feed character
     if (num == 0x0d) {
       OP::Operation("\\r", result);
@@ -232,7 +231,7 @@ struct Matcher {
   template <class OP>
   static void AppendCharRefMatch(const char *input_data, idx_t start, idx_t end,
                                  typename OP::RESULT_TYPE &result,
-                                 UnescapeBindData &bind_data) {
+                                 const UnescapeBindData &bind_data) {
     idx_t sz = end - start + 1;
     if (sz < 33) { // the biggest valid character reference has 32 characters
       for (; sz >= 1; --sz) {
@@ -389,7 +388,7 @@ void INetFunctions::Escape(DataChunk &args, ExpressionState &state,
 void INetFunctions::Unescape(DataChunk &args, ExpressionState &state,
                              Vector &result) {
   auto &func_expr = state.expr.Cast<BoundFunctionExpression>();
-  auto &info = func_expr.bind_info->Cast<UnescapeBindData>();
+  auto &info = func_expr.BindInfo()->Cast<UnescapeBindData>();
   UnaryExecutor::Execute<string_t, string_t>(
       args.data[0], result, args.size(), [&](string_t input_st) {
         idx_t result_size = 0;
